@@ -127,8 +127,8 @@ localmente) estos mismos chequeos antes de asumir que un cambio es correcto.
 
 ## Flujo de trabajo con git
 
-**El usuario ejecuta `git commit`/`push`/`branch`/`merge`/PRs por su cuenta** (quiere aprender
-los comandos). Un agente que trabaje aquí debe limitarse a editar archivos y, si corresponde,
+**El usuario ejecuta `git commit`/`push`/`branch`/`merge`/PRs por su cuenta** 
+Un agente que trabaje aquí debe limitarse a editar archivos y, si corresponde,
 imprimir los comandos exactos a ejecutar — nunca correr esas operaciones de git directamente.
 Comandos de git de sólo lectura (`status`, `diff`, `log`, `show`) sí son seguros de ejecutar
 para inspeccionar estado.
