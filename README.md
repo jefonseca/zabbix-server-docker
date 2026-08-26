@@ -307,38 +307,3 @@ docker compose ps   # confirma "healthy" y que tu historial/config siguen en el 
 
 sudo rm -rf ./data/mysql   # sólo cuando confirmes que todo funciona
 ```
-
-### Entorno de pruebas local
-
-Clona el repo en un directorio aparte — `./data/` y el volumen `mysql-data` quedan aislados de
-cualquier despliegue real en la misma máquina automáticamente:
-
-```bash
-git clone <url-de-este-repo> /opt/zabbix-test
-cd /opt/zabbix-test
-cp .env.example .env
-./scripts/generate-certs.sh
-docker compose up -d
-```
-
-Reset de la base de datos: `docker compose down -v`. Para limpiar también todo lo generado
-durante las pruebas (`.env`, certificados, overrides):
-
-```bash
-git clean -Xdn   # vista previa
-git clean -Xdf   # borra de verdad todo lo ignorado
-```
-
-## CI
-
-Cada `push`/`pull request` a `main` corre [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
-valida el `docker-compose.yml`, pasa `shellcheck`, comprueba que `.env.example` esté
-sincronizado, escanea secretos con `gitleaks`, y levanta el stack completo hasta confirmar que
-responde por HTTP.
-
-## Más allá de este README
-
-[`AGENTS.md`](AGENTS.md) documenta el razonamiento detrás de las decisiones de arquitectura
-(por qué MySQL 8.4, por qué un volumen sólo para MySQL, diferencias frente a
-`zabbix/zabbix-docker`) y las restricciones técnicas a respetar al modificar el repo — útil
-tanto para colaboradores humanos como para agentes de codificación.
