@@ -23,7 +23,7 @@
 # services:
 #   mysql-server:
 #     volumes:
-#       - ./data/mysql:/var/lib/mysql
+#       - mysql-data:/var/lib/mysql
 #       - ./mysql-init/01-create-zbx-monitor-user.sh:/docker-entrypoint-initdb.d/01-create-zbx-monitor-user.sh:ro
 #       - ./mysql-extra.cnf:/etc/mysql/conf.d/extra.cnf:ro
 

@@ -11,8 +11,10 @@ caddy/Caddyfile
 # los .example se versionan.
 env_vars/*.env
 
-# Almacenamiento persistente (MySQL, config de Zabbix, certificados, Caddy)
-data/
+# Estado de Caddy (Let's Encrypt vía docker-compose.override.yml.example) — sólo se crea si
+# activas ese override; no tiene una estructura pre-creada como el resto de data/ porque es
+# opcional, así que se ignora en bloque (ahí vive el material ACME, no lo subas nunca).
+data/caddy/
 
 # VSCode
 *.code-workspace

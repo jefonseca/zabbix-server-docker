@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Static validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # fetch-depth: 0 hace falta para el paso de gitleaks más abajo, que escanea todo el
+      # historial de git, no sólo el commit actual.
+      - name: Checkout (full history, for secret scanning)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config --quiet
+
+      - name: Shellcheck
+        run: shellcheck scripts/generate-certs.sh mysql-init/01-create-zbx-monitor-user.sh
+
+      - name: Check .env.example is in sync with docker-compose.yml
+        run: |
+          set -euo pipefail
+          COMPOSE_FILE="docker-compose.yml"
+          ENV_EXAMPLE=".env.example"
+
+          # Variables referenciadas en docker-compose.yml como ${VAR} (sin default) o
+          # ${VAR:-nonempty} (default real) deben estar documentadas en .env.example.
+          # Las que usan ${VAR:-} (default vacío) son, por convención ya establecida en este
+          # repo, tuning avanzado documentado aparte en env_vars/*.env.example — se excluyen
+          # a propósito de este chequeo.
+          required_vars=()
+          while IFS= read -r token; do
+            inner="${token:2:-1}"
+            var="${inner%%:-*}"
+            if [[ "$inner" == "$var" ]]; then
+              required_vars+=("$var")
+            else
+              default="${inner#*:-}"
+              [[ -n "$default" ]] && required_vars+=("$var")
+            fi
+          done < <(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?\}' "$COMPOSE_FILE" | sort -u)
+
+          mapfile -t defined_vars < <(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_EXAMPLE" | sed 's/=$//' | sort -u)
+
+          missing=()
+          for v in $(printf '%s\n' "${required_vars[@]}" | sort -u); do
+            printf '%s\n' "${defined_vars[@]}" | grep -qx "$v" || missing+=("$v")
+          done
+
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "ERROR: variables referenciadas en ${COMPOSE_FILE} con valor obligatorio o"
+            echo "default no vacío, sin línea correspondiente en ${ENV_EXAMPLE}:"
+            printf '  - %s\n' "${missing[@]}"
+            exit 1
+          fi
+          echo "OK: todas las variables requeridas están documentadas en ${ENV_EXAMPLE}."
+
+      - name: Gitleaks secret scan (working tree + full git history)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.24.2 \
+            detect --source=/repo --redact --verbose --exit-code 1
+
+  smoke-test:
+    name: Smoke test (docker compose up)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build throwaway CI .env from .env.example
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+
+          # .env.example trae un default que funciona para todo salvo estas dos (marcadas
+          # ⚠️ OBLIGATORIO, sin default a propósito) — se sustituyen por valores dummy sólo
+          # para este smoke test, el resto de defaults se queda tal cual.
+          sed -i \
+            -e 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=ci-throwaway-zbx-pw/' \
+            -e 's/^MYSQL_MONITOR_PASSWORD=.*/MYSQL_MONITOR_PASSWORD=ci-throwaway-monitor-pw/' \
+            .env
+
+          # Falla rápido y explícito si alguna vez se renombra la variable en .env.example y
+          # este workflow no se actualiza a la par, en vez de arrancar el stack con una
+          # contraseña vacía sin darse cuenta.
+          grep -qx 'MYSQL_PASSWORD=ci-throwaway-zbx-pw' .env
+          grep -qx 'MYSQL_MONITOR_PASSWORD=ci-throwaway-monitor-pw' .env
+
+      - name: Generate self-signed TLS certs
+        run: ./scripts/generate-certs.sh
+
+      - name: docker compose up (wait for all healthchecks)
+        run: docker compose up -d --wait --wait-timeout 420
+
+      # Ojo: NO se usa /ping aquí. nginx/server-common.conf restringe /ping (y /nginx-status) a
+      # 127.0.0.1/::1/172.28.55.0/24 para que sólo zabbix-agent2 pueda leerlo; un curl desde el
+      # host del runner llega a través del NAT del puerto publicado, no por loopback real
+      # dentro del contenedor, y no hay forma de verificar aquí con qué IP de origen lo ve
+      # nginx. "/" no tiene esa restricción y de todos modos confirma lo mismo que nos importa:
+      # que el mapeo de puertos publicado funciona de extremo a extremo (--wait ya confirmó por
+      # dentro que /ping responde vía el propio healthcheck del contenedor).
+      - name: Curl frontend (login page)
+        run: curl -f http://localhost/
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

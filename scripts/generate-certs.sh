@@ -40,6 +40,17 @@ else
         -subj "/CN=${CERT_CN}"
 fi
 
+# openssl crea ssl.key en modo 600 (sólo lectura para quien lo generó). Eso funciona en un
+# Docker "clásico" (el daemon corre como root, que puede leer cualquier fichero), pero falla
+# con "Permission denied: fopen(/etc/ssl/nginx/ssl.key)" en Docker rootless o con user
+# namespaces remapeados (típico en un entorno de pruebas local), donde el proceso dentro del
+# contenedor no es el mismo UID que generó el archivo en el host. Se relaja aquí, siempre que
+# el archivo exista (recién generado, o puesto a mano, p.ej. un Origin Certificate) — para un
+# certificado autofirmado/de origen esto no es una fuga real, ya que su seguridad no depende
+# de que la clave privada sea secreta para otros usuarios del mismo host.
+[[ -f "${SSL_DIR}/ssl.crt" ]] && chmod 644 "${SSL_DIR}/ssl.crt"
+[[ -f "${SSL_DIR}/ssl.key" ]] && chmod 644 "${SSL_DIR}/ssl.key"
+
 if [[ -f "${SSL_DIR}/dhparam.pem" && "${FORCE}" -eq 0 ]]; then
     echo "Ya existe ${SSL_DIR}/dhparam.pem, no se regenera (usa --force para forzar)."
 else

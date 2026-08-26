@@ -8,6 +8,14 @@ networks:
         # cámbiala aquí y también en nginx/server-common.conf.
         - subnet: 172.28.55.0/24
 
+volumes:
+  # Datadir de MySQL: es el único dato realmente "operacional" (crece y cambia con el uso
+  # normal de InnoDB/binlogs) y el único que ya causó un bug real de permisos con bind mounts
+  # (ver README). El resto de datos persistentes del stack (certificados, alertscripts,
+  # externalscripts, export, modules, enc) son más bien personalización del usuario y se
+  # quedan como bind mounts en ./data/, con su estructura ya commiteada en el repo.
+  mysql-data:
+
 services:
   mysql-server:
     image: mysql:${MYSQL_VERSION:-8.4}
@@ -35,7 +43,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_MONITOR_PASSWORD: ${MYSQL_MONITOR_PASSWORD}
     volumes:
-      - ./data/mysql:/var/lib/mysql
+      - mysql-data:/var/lib/mysql
       - ./mysql-init/01-create-zbx-monitor-user.sh:/docker-entrypoint-initdb.d/01-create-zbx-monitor-user.sh:ro
     # Variables MySQL nativas adicionales (ej. MYSQL_INITDB_SKIP_TZINFO), opcional, no commiteado.
     env_file:
