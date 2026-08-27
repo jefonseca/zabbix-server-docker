@@ -75,6 +75,6 @@ fi
 echo "Listo. Certificados en ${SSL_DIR}"
 if [[ "${RELAX_SSL_PERMS}" != "1" ]]; then
     echo "Aviso: permisos 600 (seguro) — zabbix-web (UID 1997, sin privilegios) probablemente"
-    echo "NO podrá leer ssl.key así. Si vas a arrancar el stack con este certificado, vuelve a"
+    echo "NO podrá leer ssl.crt/ssl.key así. Si vas a arrancar el stack con este certificado, vuelve a"
     echo "correr con RELAX_SSL_PERMS=1, o dale acceso de lectura al UID 1997/GID 1995 tú mismo."
 fi
