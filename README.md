@@ -36,7 +36,7 @@ cd /opt/zabbix
 cp .env.example .env
 nano .env   # cambia los 2 campos marcados ⚠️ OBLIGATORIO: MYSQL_PASSWORD, MYSQL_MONITOR_PASSWORD
 
-./scripts/generate-certs.sh   # certificado autofirmado para HTTPS (ver sección HTTPS)
+RELAX_SSL_PERMS=1 ./scripts/generate-certs.sh   # certificado autofirmado para HTTPS (ver sección HTTPS)
 
 docker compose up -d
 docker compose ps             # espera a que mysql-server y zabbix-server estén "healthy"
@@ -153,15 +153,24 @@ Por defecto `zabbix-web` publica 80/443 con un certificado autofirmado generado 
 `scripts/generate-certs.sh` en `data/nginx/ssl/` — pensado para exponerse detrás de
 **Cloudflare/cloudflared**, que ya se encarga del TLS público.
 
+> **Permisos de `ssl.crt`/`ssl.key`**: `zabbix-web` corre internamente como un usuario sin
+> privilegios (UID 1997, no root), así que necesita poder *leer* esos archivos. Por defecto,
+> `scripts/generate-certs.sh` los deja en `600` (sólo el usuario que los generó puede leerlos) —
+> seguro, pero el contenedor tampoco podrá leerlos así. Usa `RELAX_SSL_PERMS=1` para que el
+> script los deje en `644` (legibles por cualquier usuario del host), o si colocas un
+> certificado a mano, hazlo tú mismo (`chmod 644 data/nginx/ssl/ssl.key`).
+
 - **Certificado propio (comprado, u otra CA)**: sustituye a mano
-  `data/nginx/ssl/{ssl.crt,ssl.key,dhparam.pem}` y `docker compose restart zabbix-web`.
+  `data/nginx/ssl/{ssl.crt,ssl.key,dhparam.pem}`, asegúrate de que sean legibles
+  (`chmod 644 data/nginx/ssl/*`) y `docker compose restart zabbix-web`.
 
 - **Origin Certificate de Cloudflare** (recomendado si ya usas Cloudflare delante):
   1. Dashboard de Cloudflare → **SSL/TLS → Origin Server → Create Certificate** (defaults: RSA
      2048, 15 años).
   2. Guarda el resultado como `data/nginx/ssl/ssl.crt` y `data/nginx/ssl/ssl.key`.
-  3. Cloudflare no entrega `dhparam.pem` — genera sólo ese archivo:
-     `./scripts/generate-certs.sh --dhparam-only`
+  3. Cloudflare no entrega `dhparam.pem` — genera sólo ese archivo (y deja los que acabas de
+     poner legibles para el contenedor de paso):
+     `RELAX_SSL_PERMS=1 ./scripts/generate-certs.sh --dhparam-only`
   4. Pon el modo SSL/TLS en **Full (strict)** y `docker compose restart zabbix-web`.
 
 - **Let's Encrypt automático** (sin pasar por Cloudflare): un contenedor Caddy delante de
