@@ -95,11 +95,17 @@ override de Let's Encrypt) y se ignora en bloque desde el `.gitignore` raíz.
   vacío) se documenta aparte en `env_vars/<servicio>.env.example`, no en `.env.example`. El job
   `lint` del CI (ver más abajo) hace cumplir esto automáticamente — si añades una variable
   requerida a `docker-compose.yml` y no la documentas en `.env.example`, el CI falla.
-- **`scripts/generate-certs.sh` fuerza permisos `644` en `ssl.crt`/`ssl.key`** después de
-  generarlos (u opcional colocados a mano). `openssl` los crea en `600` por defecto, lo cual
-  funciona con un Docker "clásico" (daemon root) pero falla con `Permission denied` en Docker
-  rootless o con user namespaces remapeados (el caso típico de un entorno de pruebas local). No
-  quitar ese `chmod` sin resolver ese escenario de otra forma.
+- **`scripts/generate-certs.sh` deja `ssl.crt`/`ssl.key` en `600` por defecto** (seguro, sólo el
+  usuario que los generó puede leerlos) — esto NO es específico de Docker rootless: la imagen
+  `zabbix-web-nginx-mysql` corre siempre como el usuario `zabbix` sin privilegios (`USER 1997`
+  en su Dockerfile, grupo `zabbix` GID 1995), en cualquier instalación de Docker, así que con
+  `600` el contenedor no puede leer la clave y `zabbix-web` falla con `Permission denied` al
+  arrancar. La variable de entorno `RELAX_SSL_PERMS=1` hace que el script use `644` en su lugar
+  (legible por cualquier usuario del host) — es lo que hace falta para que el certificado
+  autogenerado funcione de verdad; queda como opt-in explícito en vez de comportamiento por
+  defecto silencioso. Cualquier documentación o script que invoque `generate-certs.sh` para un
+  certificado que realmente se vaya a usar (no sólo para inspeccionar el archivo) debe incluir
+  `RELAX_SSL_PERMS=1`.
 - **`zabbix-agent2` corre en modo pasivo y activo a la vez** en cuanto se le pasa
   `ZBX_SERVER_HOST` (efecto del propio entrypoint de la imagen, no configuración explícita de
   este repo): además de `Server=` (pasivo) fija automáticamente `ServerActive=` al mismo host.

@@ -102,8 +102,11 @@ jobs:
           grep -qx 'MYSQL_PASSWORD=ci-throwaway-zbx-pw' .env
           grep -qx 'MYSQL_MONITOR_PASSWORD=ci-throwaway-monitor-pw' .env
 
+      # RELAX_SSL_PERMS=1: por defecto el script deja ssl.crt/ssl.key en 600 (seguro), pero
+      # zabbix-web corre como un usuario sin privilegios (UID 1997) y no podría leerlos así —
+      # en este runner desechable no hay motivo para no relajarlos.
       - name: Generate self-signed TLS certs
-        run: ./scripts/generate-certs.sh
+        run: RELAX_SSL_PERMS=1 ./scripts/generate-certs.sh
 
       - name: docker compose up (wait for all healthchecks)
         run: docker compose up -d --wait --wait-timeout 420

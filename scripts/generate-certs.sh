@@ -4,21 +4,35 @@
 # encargan del TLS público), donde un certificado autofirmado en el origen es suficiente.
 #
 # Uso:
-#   ./scripts/generate-certs.sh                  # genera sólo si faltan
+#   ./scripts/generate-certs.sh                  # genera sólo si faltan, permisos 600 (seguro)
 #   ./scripts/generate-certs.sh --force           # regenera aunque ya existan
 #   ./scripts/generate-certs.sh --dhparam-only    # sólo dhparam.pem, no toca ssl.crt/ssl.key
 #   CERT_CN=zabbix.midominio.com ./scripts/generate-certs.sh
+#   RELAX_SSL_PERMS=1 ./scripts/generate-certs.sh # ssl.crt/ssl.key en 644 en vez de 600
+#
+# Sobre RELAX_SSL_PERMS: por defecto ssl.crt/ssl.key quedan en 600 (sólo el usuario que los
+# generó puede leerlos) — el modo seguro. OJO: la imagen oficial zabbix-web-nginx-mysql corre
+# como el usuario "zabbix" sin privilegios (UID 1997, grupo GID 1995), no como root — esto es
+# así en cualquier instalación de Docker, no sólo en modo rootless. Con 600, ese proceso no
+# podrá leer la clave y zabbix-web fallará al arrancar con "Permission denied". Para que
+# funcione hace falta relajar los permisos explícitamente:
+#   RELAX_SSL_PERMS=1 ./scripts/generate-certs.sh
+# lo que deja ssl.crt/ssl.key en 644 (legibles por cualquier usuario del host). Es una decisión
+# deliberadamente explícita y visible (variable de entorno, no el default silencioso) en vez de
+# relajar los permisos automáticamente sin que el usuario lo pida.
 #
 # Si en vez de esto prefieres un certificado real (comprado, o un Origin Certificate de
 # Cloudflare — ver sección HTTPS del README), coloca tu ssl.crt / ssl.key a mano en
 # data/nginx/ssl/ y usa --dhparam-only para generar sólo el dhparam.pem (Cloudflare no lo
-# provee). Para Let's Encrypt automático ver docker-compose.override.yml.example.
+# provee) — ese modo también aplica el mismo tratamiento de permisos a los archivos que hayas
+# puesto tú. Para Let's Encrypt automático ver docker-compose.override.yml.example.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SSL_DIR="${SCRIPT_DIR}/../data/nginx/ssl"
 CERT_CN="${CERT_CN:-zabbix.local}"
+RELAX_SSL_PERMS="${RELAX_SSL_PERMS:-0}"
 FORCE=0
 DHPARAM_ONLY=0
 
@@ -40,16 +54,16 @@ else
         -subj "/CN=${CERT_CN}"
 fi
 
-# openssl crea ssl.key en modo 600 (sólo lectura para quien lo generó). Eso funciona en un
-# Docker "clásico" (el daemon corre como root, que puede leer cualquier fichero), pero falla
-# con "Permission denied: fopen(/etc/ssl/nginx/ssl.key)" en Docker rootless o con user
-# namespaces remapeados (típico en un entorno de pruebas local), donde el proceso dentro del
-# contenedor no es el mismo UID que generó el archivo en el host. Se relaja aquí, siempre que
-# el archivo exista (recién generado, o puesto a mano, p.ej. un Origin Certificate) — para un
-# certificado autofirmado/de origen esto no es una fuga real, ya que su seguridad no depende
-# de que la clave privada sea secreta para otros usuarios del mismo host.
-[[ -f "${SSL_DIR}/ssl.crt" ]] && chmod 644 "${SSL_DIR}/ssl.crt"
-[[ -f "${SSL_DIR}/ssl.key" ]] && chmod 644 "${SSL_DIR}/ssl.key"
+# Se aplica siempre (recién generado o puesto a mano), tanto si hubo --dhparam-only como si no,
+# para que el estado de los permisos sea predecible sin importar el historial de ejecuciones.
+if [[ "${RELAX_SSL_PERMS}" == "1" ]]; then
+    echo "⚠️  RELAX_SSL_PERMS=1: ssl.crt/ssl.key en 644 (legibles por cualquier usuario del host)."
+    [[ -f "${SSL_DIR}/ssl.crt" ]] && chmod 644 "${SSL_DIR}/ssl.crt"
+    [[ -f "${SSL_DIR}/ssl.key" ]] && chmod 644 "${SSL_DIR}/ssl.key"
+else
+    [[ -f "${SSL_DIR}/ssl.crt" ]] && chmod 600 "${SSL_DIR}/ssl.crt"
+    [[ -f "${SSL_DIR}/ssl.key" ]] && chmod 600 "${SSL_DIR}/ssl.key"
+fi
 
 if [[ -f "${SSL_DIR}/dhparam.pem" && "${FORCE}" -eq 0 ]]; then
     echo "Ya existe ${SSL_DIR}/dhparam.pem, no se regenera (usa --force para forzar)."
@@ -59,3 +73,8 @@ else
 fi
 
 echo "Listo. Certificados en ${SSL_DIR}"
+if [[ "${RELAX_SSL_PERMS}" != "1" ]]; then
+    echo "Aviso: permisos 600 (seguro) — zabbix-web (UID 1997, sin privilegios) probablemente"
+    echo "NO podrá leer ssl.crt/ssl.key así. Si vas a arrancar el stack con este certificado, vuelve a"
+    echo "correr con RELAX_SSL_PERMS=1, o dale acceso de lectura al UID 1997/GID 1995 tú mismo."
+fi
