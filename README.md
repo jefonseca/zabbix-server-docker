@@ -158,7 +158,7 @@ Por defecto `zabbix-web` publica 80/443 con un certificado autofirmado generado 
 > `scripts/generate-certs.sh` los deja en `600` (sólo el usuario que los generó puede leerlos) —
 > seguro, pero el contenedor tampoco podrá leerlos así. Usa `RELAX_SSL_PERMS=1` para que el
 > script los deje en `644` (legibles por cualquier usuario del host), o si colocas un
-> certificado a mano, hazlo tú mismo (`chmod 644 data/nginx/ssl/ssl.key`).
+> certificado a mano, hazlo tú mismo (`chmod 644 data/nginx/ssl/ssl.crt data/nginx/ssl/ssl.key`).
 
 - **Certificado propio (comprado, u otra CA)**: sustituye a mano
   `data/nginx/ssl/{ssl.crt,ssl.key,dhparam.pem}`, asegúrate de que sean legibles
